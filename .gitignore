@@ -1,0 +1,8 @@
+characters/*/work/
+characters/*/out/
+__pycache__/
+_native/
+*.blend*
+.env*
+.venv/
+.claude/settings.local.json

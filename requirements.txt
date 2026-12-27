@@ -1,0 +1,10 @@
+numpy
+scipy
+opencv-contrib-python
+pillow
+jax
+ai-edge-litert
+huggingface_hub
+bpy==5.3.1
+google-genai
+ziglang; platform_system == "Windows"
