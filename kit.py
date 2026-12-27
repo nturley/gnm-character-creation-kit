@@ -3,16 +3,17 @@
 
   kit.py setup                          build the native helper and check this computer
   kit.py new NAME                       start a character folder
-  kit.py generate NAME --describe ".."  make the source images with Gemini (costs money)
+  kit.py generate NAME --describe ".."  make the source images with Gemini (costs money); --hair bun|short|bald
   kit.py check NAME                     do the front and side images agree?
   kit.py run NAME [--to shape]          run the pipeline, resuming where it stopped
   kit.py run NAME --from hair           redo from a stage onwards
   kit.py eyegrid NAME                   enlarged eyes with a grid, for tracing the lids
   kit.py preview NAME [--view side]     quick render without SSS
   kit.py measure NAME                   compare the last render's colour and texture with the images
+  kit.py lenstest NAME 1.6 3.0          try other lens settings for the fit (about 6 minutes each)
   kit.py likeness NAME                  are the facial features where they are in the images?
 
-Add --remote to run, preview, check, eyegrid, measure or likeness to do the work on another computer (see tools/remote.py):
+Add --remote to run, preview, check, eyegrid, measure, likeness or lenstest to do the work on another computer (see tools/remote.py):
   kit.py remote setup                   install everything there
   kit.py remote status                  what is running there
   kit.py remote fetch NAME [--all]      get the results so far (--all: the working files too)
@@ -25,7 +26,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.join(ROOT, "pi
 STAGES = {
     "fit":   [["prepare_images.py"], ["fit_head.py", "landmarks"], ["fit_head.py", "guess"], ["fit_head.py", "solve"]],
     "shape": [["shape_render.py", "all", "one", "front,mid,side", "A"], ["shape_compare.py", "A", "all", "../out/check_1_raw_fit.jpg"],
-              ["shape_refine.py", "0.5", "d3.npy"], ["shape_apply.py"], ["@refined", "eyelids.py"],
+              ["shape_refine.py", "0.5", "d3.npy"], ["lips_close.py"], ["shape_apply.py"], ["@refined", "eyelids.py"],
               ["shape_render.py", "shape_v3", "one", "front,mid,side", "D"], ["shape_compare.py", "D", "shape_v3", "../out/check_2_shape.jpg", "--show-eyes"]],
     "skin":  [["skin_light.py"], ["skin_project.py"], ["skin_merge.py"], ["skin_clean.py"], ["skin_maps.py"], ["skin_adjust.py"], ["lash_clean.py"], ["eye_texture.py"],
               ["!NOHAIR=1", "!SC=.5", "!CROP=150,150,1650,1560", "!KIT_SKIN=skin_stage3.png", "!KIT_MESO=meso_lips.png", "render.py", "skin", "front,mid,side", "48", "{exposure}"], ["skin_compare.py"]],
@@ -96,10 +97,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("setup")
     for n in ("new", "check", "eyegrid", "measure", "likeness"): s.add_parser(n).add_argument("name")
+    z = s.add_parser("lenstest"); z.add_argument("name"); z.add_argument("lens", nargs="+")
     r = s.add_parser("run"); r.add_argument("name"); r.add_argument("--from", dest="start", choices=STAGES); r.add_argument("--to", choices=STAGES, default="render")
     v = s.add_parser("preview"); v.add_argument("name"); v.add_argument("--view", default="front", choices=("front", "mid", "side")); v.add_argument("--scale", default=".45"); v.add_argument("--samples", default="40"); v.add_argument("--sss", action="store_true")
-    q = s.add_parser("generate"); q.add_argument("name"); q.add_argument("--describe", required=True); q.add_argument("--tries", type=int, default=2); q.add_argument("--max-images", type=int, default=8); q.add_argument("--model"); q.add_argument("--yes", action="store_true", help="skip the cost question")
-    for x in (r, v, s.choices["check"], s.choices["eyegrid"], s.choices["measure"], s.choices["likeness"]): x.add_argument("--remote", action="store_true", help="run on the computer in .remote.json")
+    q = s.add_parser("generate"); q.add_argument("name"); q.add_argument("--describe", required=True); q.add_argument("--tries", type=int, default=2); q.add_argument("--max-images", type=int, default=8); q.add_argument("--hair", choices=("bun", "short", "bald")); q.add_argument("--model"); q.add_argument("--yes", action="store_true", help="skip the cost question")
+    for x in (r, v, s.choices["check"], s.choices["eyegrid"], s.choices["measure"], s.choices["likeness"], z): x.add_argument("--remote", action="store_true", help="run on the computer in .remote.json")
     m = s.add_parser("remote"); m.add_argument("action", choices=("setup", "status", "fetch", "stop")); m.add_argument("name", nargs="?"); m.add_argument("--all", action="store_true")
     a = p.parse_args()
     if a.cmd == "remote" or getattr(a, "remote", False):
@@ -112,13 +114,14 @@ def main():
     if a.cmd == "check": return print(call(a.name, ["check_images.py"], TOOLS))
     if a.cmd == "eyegrid": return print(call(a.name, ["@refined", "eye_grid.py"], TOOLS))
     if a.cmd == "measure": return print(call(a.name, ["measure.py"], TOOLS))
+    if a.cmd == "lenstest": return print(call(a.name, ["lens_test.py", *a.lens], TOOLS).split("RESULT")[-1])
     if a.cmd == "likeness": return print("".join(l for l in call(a.name, ["likeness.py"], TOOLS).splitlines(True) if not l.startswith(("INFO", "WARNING"))))
     if a.cmd == "preview":
         c = json.load(open(paths(a.name)[1], encoding="utf-8"))
         call(a.name, [f"!SC={a.scale}", "!CROP=150,150,1650,1560", "render.py", "preview", a.view, a.samples, str(fill(c)["exposure"]), "{}" if a.sss else '{"sss": 0}'])
         d = paths(a.name)[0]; shutil.copy(os.path.join(d, "work", f"col_preview_{a.view}.png"), os.path.join(d, "out", f"preview_{a.view}.png")); return print(f"wrote out/preview_{a.view}.png")
     if a.cmd == "generate":
-        d, c = paths(a.name); x = [sys.executable, os.path.join(TOOLS, "generate_images.py"), c, "--describe", a.describe, "--tries", str(a.tries), "--max-images", str(a.max_images)] + (["--model", a.model] if a.model else []) + (["--yes"] if a.yes else [])
+        d, c = paths(a.name); x = [sys.executable, os.path.join(TOOLS, "generate_images.py"), c, "--describe", a.describe, "--tries", str(a.tries), "--max-images", str(a.max_images)] + (["--model", a.model] if a.model else []) + (["--hair", a.hair] if a.hair else []) + (["--yes"] if a.yes else [])
         sys.exit(subprocess.call(x))
 
 

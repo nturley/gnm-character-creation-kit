@@ -17,7 +17,9 @@ for v in views:
         full = np.empty((2304, 1728, 3), np.uint8); full[:] = bg.astype(np.uint8); full[Y0:Y1, X0:X1] = cv2.resize(im.clip(0, 255).astype(np.uint8), (X1 - X0, Y1 - Y0), interpolation=cv2.INTER_CUBIC)
         cv2.imwrite(f"fr/like_{kind}_{v}.png", full); names.append(f"like_{kind}_{v}")
     src = a.copy(); keep = src[Y0:Y1, X0:X1].copy(); src[:] = bg.astype(np.uint8); src[Y0:Y1, X0:X1] = keep; cv2.imwrite(f"fr/like_source_{v}.png", src); names.append(f"like_source_{v}")
-pre1(names, "likeness.pkl"); o, _ = pickle.load(open("likeness.pkl", "rb")); pts = dict(zip(names, np.asarray(o.points)[0, :, 0])); LM = np.load("lmi.npy"); at = lambda k: g(k)[LM]
+saved = f"likeness_{tag}.pkl"   # finding landmarks is the slow part, so keep them until a render or this script's inputs change
+if not os.path.exists(saved) or os.path.getmtime(saved) < max(os.path.getmtime(f) for v in views for f in (f"col_{tag}_{v}.png", f"fr/{v}.png")): pre1(names, saved)
+o, _ = pickle.load(open(saved, "rb")); pts = dict(zip(names, np.asarray(o.points)[0, :, 0])); LM = np.load("lmi.npy"); at = lambda k: g(k)[LM]
 # her left is image right in the front view
 PARTS = {"left eye": at("left_eye"), "right eye": at("right_eye"), "left eye area": at("left_orbital_region"), "right eye area": at("right_orbital_region"), "left brow": at("left_brow_region"), "right brow": at("right_brow_region"),
          "nose": at("nose_region"), "upper lip": at("upper_lip"), "lower lip": at("lower_lip"), "chin": at("chin_region"), "left cheek": at("left_cheek_region"), "right cheek": at("right_cheek_region"), "left jaw side": at("left_parotid_region"), "right jaw side": at("right_parotid_region")}
@@ -42,4 +44,4 @@ for v in views:
     im = cv2.imread(f"fr/like_source_{v}.png"); show = seen & g("skin_exterior")[LM] & ~g("ears")[LM]; rr = r - np.median((r - s)[face], 0)
     for p, q in zip(s[show], rr[show]): cv2.line(im, tuple(int(z) for z in p), tuple(int(z) for z in q), (255, 255, 255), 2, cv2.LINE_AA); cv2.circle(im, tuple(int(z) for z in p), 4, (80, 220, 60), -1, cv2.LINE_AA); cv2.circle(im, tuple(int(z) for z in q), 4, (50, 60, 240), -1, cv2.LINE_AA)
     out[v] = res; PIC.append(im[250:1560, 250:1500])
-cv2.imwrite("../out/likeness.jpg", cv2.resize(np.hstack(PIC), None, fx=.6, fy=.6, interpolation=cv2.INTER_AREA)); json.dump(out, open("../out/likeness.json", "w"), indent=1); print("\nwrote out/likeness.jpg (green = source image, red = render) and out/likeness.json")
+cv2.imwrite("../out/likeness.jpg", cv2.resize(np.hstack(PIC), None, fx=.6, fy=.6, interpolation=cv2.INTER_AREA)); json.dump(out, open("../out/likeness.json", "w"), indent=1, default=float); print("\nwrote out/likeness.jpg (green = source image, red = render) and out/likeness.json")

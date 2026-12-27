@@ -8,7 +8,7 @@ cfg = json.load(open(__import__("os").environ["KIT_CHARACTER"], encoding="utf-8"
 if step == "landmarks":
     pre1(names, "fit_1.pkl")
 elif step == "guess":
-    pre2("fit_1.pkl", "fit_2.pkl", cfg.get("lens_scale", 2.2))
+    pre2("fit_1.pkl", "fit_2.pkl", float(__import__("os").environ.get("KIT_LENS") or cfg.get("lens_scale", 4.0)))
 else:
     import gnm.prediction.fitter.forward as fw
     o, p = pickle.load(open("fit_2.pkl", "rb"))

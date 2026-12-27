@@ -32,4 +32,4 @@ python kit.py run example               # skin, hair and final renders
 
 To run the slow parts on another Linux computer over SSH, create `.remote.json` as described in `tools/remote.py`, run `python kit.py remote setup` once, then add `--remote` to `run`.
 
-To make images for a new character, set `GEMINI_API_KEY` in your environment (never in a file here), then use `kit.py new` and `kit.py generate`. `python kit.py -h` lists every command.
+To make images for a new character, put your Gemini key in `~/.config/gemini/key` or set `GEMINI_API_KEY` (never in a file here), then use `kit.py new` and `kit.py generate`. `python kit.py -h` lists every command.

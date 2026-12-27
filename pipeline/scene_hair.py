@@ -13,6 +13,7 @@ if 'HMAT' not in globals():
   HMAT.update(bun=HMAT['scalp'],neck_of_bun=HMAT['scalp'],baby=HMAT['scalp'],nape=HMAT['scalp'])
 Cm=C[mask];Xm=X[mask];tR=Xm.mean(0)-Cm.mean(0)@R.T
 for k in () if NOHAIR else ('scalp','bun','neck_of_bun','baby','nape','brow','fuzz'):
+  if k+'_p' not in H_.files:continue   # each hair style has its own set of strands
   q_=H_[k+'_p'];r_=H_[k+'_r'];n_,m_n=q_.shape[:2];pv=(q_.reshape(-1,3)@R.T+tR)*[1,-1,-1]
   cu=bpy.data.hair_curves.new(k);cu.add_curves([m_n]*n_);cu.position_data.foreach_set('vector',pv.astype(np.float32).ravel());tp=np.linspace(0,1,m_n);tp=np.where(tp<.7,1,1-(tp-.7)/.3*.75) if k in('scalp','baby','nape','fuzz','brow') else np.ones(m_n)
   ra=cu.attributes.get('radius') or cu.attributes.new('radius','FLOAT','POINT');ra.data.foreach_set('value',(r_[:,None]*tp[None]).astype(np.float32).ravel());cu.materials.append(HMAT[k]);ho=bpy.data.objects.new({'scalp':'Hair','bun':'Bun','neck_of_bun':'Bun base','baby':'Baby hairs','nape':'Nape hairs','brow':'Brows','fuzz':'Facial fuzz'}[k],cu);sc.collection.objects.link(ho);extra.append(ho)

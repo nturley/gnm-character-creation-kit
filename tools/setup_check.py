@@ -25,5 +25,5 @@ try:
     import bpy; sys.path.insert(0, PIPE); from render_device import use_gpu
     kind = use_gpu(bpy.context.scene, quiet=True); print("note  Blender", bpy.app.version_string, "will render on", kind, "" if kind != "CPU" else "(slow: about 4-5 minutes per finished view on two cores)")
 except Exception as e: say(False, f"Blender device check: {e}")
-print("note  GEMINI_API_KEY is", "set" if os.environ.get("GEMINI_API_KEY") else "not set (only needed for: kit.py generate)")
+import gemini_key; print("note  Gemini key", "found" if gemini_key.find() else "not found (only needed for: kit.py generate)")
 sys.exit("Fix the items above, then run setup again." if bad else 0)

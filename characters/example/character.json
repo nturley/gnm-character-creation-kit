@@ -9,7 +9,7 @@
     "video_frames": 8
   },
   "fit": {
-    "lens_scale": 2.2,
+    "lens_scale": 4.0,
     "steps": 2000
   },
   "eyes": {

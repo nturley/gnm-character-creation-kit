@@ -35,7 +35,9 @@ def skinmat(mode):
     b.subsurface_method='RANDOM_WALK_SKIN';b.inputs['Subsurface Weight'].default_value=1;b.inputs['Subsurface Radius'].default_value=(1,.35,.2);b.inputs['Subsurface Scale'].default_value=PAR['sss'];b.inputs['Subsurface IOR'].default_value=1.4;b.inputs['Subsurface Anisotropy'].default_value=.8
   return m
 import json
-PAR=dict(fur=.012,pore=.05,meso=.22,dr=0.,spec=1.);PAR.update(dict(dr=-.12,spec=1.,meso=.1,pore=.034,fur=.009,sss=.004,amb=.035,coat=.6,sheen=6));PAR.update(CFG.get('material',{}));PAR.update(json.loads(sys.argv[5]) if len(sys.argv)>5 else {});MODE=sys.argv[6] if len(sys.argv)>6 else ''
+PAR=dict(fur=.012,pore=.05,meso=.22,dr=0.,spec=1.);PAR.update(dict(dr=-.12,spec=1.,meso=.1,pore=.034,fur=.009,sss=.004,amb=.035,coat=.6,sheen=6));PAR.update(CFG.get('material',{}));PAR.update(json.loads(sys.argv[5]) if len(sys.argv)>5 else {})
+if os.environ.get('KIT_MESO'):PAR['meso']=.1   # only skin_detail's meso.png uses the wider range
+MODE=sys.argv[6] if len(sys.argv)>6 else ''
 MS=skinmat(MODE) if 1 else mat('skin',(.4,.25,.2),os.path.abspath(SKIN));ME=mat('other',(.35,.33,.32))
 w=bpy.data.worlds.new('w');sc.world=w;w.use_nodes=True;nt=w.node_tree;nt.nodes['Background'].inputs[1].default_value=float(sys.argv[4]) if len(sys.argv)>4 else 1;et=nt.nodes.new('ShaderNodeTexEnvironment');nt.links.new(et.outputs[0],nt.nodes['Background'].inputs[0])
 sk=g('skin')[Q].all(1)

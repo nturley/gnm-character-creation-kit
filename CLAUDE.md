@@ -23,11 +23,11 @@ Later, not started or tested: animation (idea: fit GNM to each frame of a genera
 | Part | State |
 |---|---|
 | `reference/original_scripts/` | **Proven.** Exactly what made `reference/target_result.jpg`. Hard-coded `/home/claude/work/` paths and values for this one face. |
-| `pipeline/`, `kit.py run` | **Works.** On 2026-12-27 it rebuilt the example from start to finish; the renders match `reference/target_result.jpg` to about 0.5% average brightness, using automatic values for hair thickness, bun, brow limit and nostrils. Only ever run on this one face. |
+| `pipeline/`, `kit.py run` | **Works.** On 2026-12-27 it rebuilt the example from start to finish; the renders match `reference/target_result.jpg` to about 0.5% average brightness, using automatic values for hair thickness, bun, brow limit and nostrils. That was with lens 2.2; the example now uses 4.0 and closed lips, so it no longer matches the target exactly. A second face (a weathered man, short hair) has also run from start to finish; brows, forehead sides and hair fade still need work. |
 | `tools/remote.py`, `remote_setup.sh` | Work. Picking a job back up after a lost connection is untested. Nothing stops two characters running at once, which would not fit in the server's memory. |
-| `tools/likeness.py` | New. See its first results before trusting it. |
+| `tools/likeness.py` | Works. Noise is about 0.1 mm. On the example, the last change (closed lips + new skin outline) lost the side view's gain from the new lens (0.96 to 1.12 mm); cause not found yet. |
 | `tools/eye_grid.py`, `measure.py`, `check_images.py` | Never run. |
-| `tools/generate_images.py` | Never run. No Gemini call has been made. |
+| `tools/generate_images.py` | Works: made 6 images (3:4, 2K) with `gemini-nano-banana-2.1`. |
 
 When a pipeline file misbehaves, diff it against its original before inventing a fix.
 
@@ -37,8 +37,8 @@ When a pipeline file misbehaves, diff it against its original before inventing a
 2. Done on the server: `kit.py setup` passes.
 3. Done: the example's shape was approved by the owner.
 4. Done: the full run reproduces the target. Known flaws are listed below and came with the method.
-5. Test `generate` with a small count, after confirming the API details below.
-6. Make a second character. That is the real test of the automatic values.
+5. Done: `generate` works.
+6. Second character: made, not yet approved. Next: brow density and colour from the image, wrinkles at the forehead sides, thinner hair where it fades. Then find what cost the example's side view.
 
 Timings on the server (i7-4790K, CPU only): fit about 14 min on one core before the thread fix, shape 2.5, skin 4 with its check render, hair 2, final renders just over 2 min per view. First run also downloads 3.5 GB of models.
 
@@ -58,7 +58,7 @@ The laptop holds the real copy of the code, images and settings. Edit and commit
 | Stage | Scripts (original name) | Produces |
 |---|---|---|
 | fit | prepare_images (prep), fit_head (fitlib + f + dump) | `fr/*.png` at 1728x2304, `all.npz`, `canon.npy`, `quv.npy` |
-| shape | shape_render (clay), shape_compare (comp), shape_refine (refine2), shape_apply (apply), eyelids (lids) | `d3.npy`, `shape_v2.npz`, `dl.npy`, `shape_v3.npz` |
+| shape | shape_render (clay), shape_compare (comp), shape_refine (refine2), lips_close (new: shuts a mouth the fit left slightly open), shape_apply (apply), eyelids (lids) | `d3.npy`, `shape_v2.npz`, `dl.npy`, `shape_v3.npz` |
 | skin | skin_light (light), skin_project (tex), skin_merge (m1b), skin_clean (m2b), skin_maps (maps), skin_adjust (post), lash_clean (lashclean), eye_texture (eyetex) | `skin_stage1..3.png`, bump/shine maps, `plug.npy`, `eye_color.png` |
 | hair | hair_measure (hprep), hair_grow (hgrow), skin_under_hair (htex), skin_detail (detail), test render, skin_match (corr) | `hair.npz`, `skin_stage5.png`, final `skin_color.png` |
 | render | render (rend8, loads scene_eyes and scene_hair), finish | portraits, comparison, `character.blend` |
@@ -71,12 +71,12 @@ Work in stages and **show the owner a comparison image at each one**: shape (eye
 
 - Front, true side with **the nose pointing left**, and a three-quarter view (still or orbit video). Same person, lens and distance.
 - 3:4, 85mm look, camera 2 m away, flat shadowless light, visible pores, "do not beautify".
-- Hair slicked back into a small high bun. This is the only hairstyle supported. In the front view the bun must be hidden; for the example it was removed with an image edit: "remove the bun, change nothing else". `generate` does not do this edit yet.
+- Hair style is `hair.style` in `character.json`: `bun` (slicked back, the original), `short` (cropped; set `length_top_mm`, `length_sides_mm`, `comb`: back, forward, left or right) or `bald`. `short` has been checked on the example head only, `bald` only builds. Longer loose hair, beards, and light or gray hair are not supported: hair is found in the images by being dark. For the bun, in the front view the bun must be hidden; for the example it was removed with an image edit: "remove the bun, change nothing else". `generate` does not do this edit yet.
 - Prompts are in `tools/generate_images.py`. Text-only generation of each view drifts, so later views are given the front image as a reference.
 - Orbit video prompt that worked in outline: the same person perfectly still, eyes open and mouth closed, camera moving slowly and steadily from front to side profile, flat even light, no zoom. Early against late frames drifted about 1.3 mm on average, which is acceptable.
 
 ### Gemini
-Key comes from `GEMINI_API_KEY` only. Never print it, write it to a file or commit it. Ask before spending: images are billed to the owner. The script's call (`client.interactions.create`, model `gemini-nano-banana-2.1`, 3:4, 2K) was written from a partly read copy of Google's docs. Confirm the model name, 3:4 support and response fields before the first run.
+The key is in `~/.config/gemini/key` on the laptop, outside this repo (`GEMINI_API_KEY` overrides it). Never print it, copy it into the repo or send it to the server. Ask before spending: images are billed to the owner. The script's call (`client.interactions.create`, model `gemini-nano-banana-2.1`, 3:4, 2K) works as written.
 
 ## Settings that need judgement per face (`character.json`)
 
@@ -84,6 +84,7 @@ Key comes from `GEMINI_API_KEY` only. Never print it, write it to a file or comm
 - `eyes.gaze_up_degrees`: the example needed 4.
 - `skin.tone_*_rgb`: gains to match image colour. Use `kit.py measure`.
 - `skin.detail / blotches / bumps`: real pores and lines restored from the images. The owner's main complaint was skin that looked too smooth.
+- `skin.wrinkles` (0 = none, about 1.8 for a weathered face; also set `material.meso` to 1.0 so the relief map can hold deep creases): gives real depth to dark marks that run along a line. Freckles and stubble are ignored. `skin.nose_shadow` (0-1) lifts shadow baked into the sides of the nose.
 - `light.window_* / glint_*`: angles of the eye reflection and skin glint.
 - Optional overrides if the automatic values fail: `hair.bun_px` (example: [1416, 771]), `eyes.brow_bottom_px` (example: 750), `hair.thickness_front_mm`, `hair.thickness_side_mm` as [angle, mm] pairs (example values are the tables in `original_scripts/hgrow.py`).
 - Original nostril pixels in the front view: (815,1020) and (903,1020). `skin_maps.py` now looks for them itself.
@@ -91,7 +92,7 @@ Key comes from `GEMINI_API_KEY` only. Never print it, write it to a file or comm
 
 ## Lessons (each cost time)
 
-- **Lens:** GNM's fitter keeps the focal length it starts with. The default (1.0 x image size) was the worst; 2.2 x was best.
+- **Lens:** GNM's fitter keeps the focal length it starts with. A lens that is too short makes the face too long from the front and too short from the side. 4.0 x image size is best (tested 1.6 to 9 with `kit.py lenstest`); it puts the camera about 2 m away, which is what the image prompts ask for. The original used 2.2.
 - **Memory:** GNM's landmark and GMR models don't fit in 7 GB together. Run them in separate processes.
 - **Landmark error hides shape errors.** Compare outlines. GNM alone made the chin too small and the underside sag. Depth should come from the side view, not the front.
 - Moving only the midline makes a pointed chin. Spread corrections sideways.

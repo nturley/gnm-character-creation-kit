@@ -1,27 +1,35 @@
 import cv2,numpy as np,sys
 from PIL import Image,ImageDraw,ImageFont
 from scipy.spatial import cKDTree
+from hair_fade import add_faded_sides
 tag,s,out=sys.argv[1:4];views=['front','mid','side'];lab=['Front','Three-quarter','Side'];SHOW_EYES='--show-eyes' in sys.argv
+STYLE=__import__('json').load(open(__import__('os').environ['KIT_CHARACTER'],encoding='utf-8')).get('hair',{}).get('style','bun');BALD=STYLE=='bald'
 D=np.load(f'{s}.npz');nm=list(D['names']);VN=list(D['vgn']);G=D['vg'];G=G if G.shape[0]==len(VN) else G.T
 def proj(i,X):return X[:,:2]/X[:,2:]*D['F'][i]+[864,1152]
-def skinmask(im):
+def skinmask(im,lips):
   L=cv2.cvtColor(im,cv2.COLOR_BGR2LAB).astype(np.float32);bg=np.median(L[:300].reshape(-1,3),0)
-  c=np.hypot(L[...,1]-bg[1],L[...,2]-bg[2]);c=cv2.GaussianBlur(c,(0,0),1.5);m=((c>11)&(L[...,0]>62)).astype(np.uint8)
+  c=np.hypot(L[...,1]-bg[1],L[...,2]-bg[2]);c=cv2.GaussianBlur(c,(0,0),1.5);m=(c>11)&(L[...,0]>62)
+  # skin in deep shade (under the jaw) is dark but still strongly tinted for its brightness; hair and dark clothes are not
+  Lb=cv2.GaussianBlur(L[...,0],(0,0),1.5);m=m|((c>7.5)&(Lb>22)&(c>.18*Lb))
+  # shaving shadow is nearly as grey as the background, so be more sensitive around the mouth and chin
+  x0,y0,x1,y1=*(lips.min(0)-[45,120]).astype(int),*(lips.max(0)+[45,190]).astype(int);b=np.zeros_like(m);b[max(y0,0):y1,max(x0,0):x1]=1;m=(m|(b&(c>4.5))).astype(np.uint8)
   n,l,st,_=cv2.connectedComponentsWithStats(m);m=(l==1+st[1:,4].argmax()).astype(np.uint8)
   return cv2.morphologyEx(m,cv2.MORPH_CLOSE,np.ones((9,9),np.uint8)),L
 F=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',34) if __import__('os').path.exists('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf') else ImageFont.load_default(34)
 cols=[]
 for v,lb in zip(views,lab):
-  i=nm.index(v);im=cv2.imread(f'fr/{v}.png');X=D['one'][i];P=proj(i,X);sk,L=skinmask(im)
+  i=nm.index(v);im=cv2.imread(f'fr/{v}.png');X=D['one'][i];P=proj(i,X);sk,L=skinmask(im,P[(G[VN.index('upper_lip')]>.5)|(G[VN.index('lower_lip')]>.5)])
   c=cv2.resize(cv2.imread(f'clay_{tag}_{v}.png',-1),(1728,2304),interpolation=cv2.INTER_CUBIC);al=c[...,3]
   chin=P[G[VN.index('chin_region')]>.5,1].max();bot=int(chin+230);px=D['F'][i,0]/X[:,2].mean()/1000
   # hair = dark, neutral area; hidden in both. eyes+brows hidden from the photo's own position
   cn=max(cv2.findContours(sk,0,cv2.CHAIN_APPROX_NONE)[0],key=len);sk=cv2.drawContours(np.zeros_like(sk),[cn],-1,1,-1)
   bgL=np.median(L[:200,:,0]);fg=((bgL-L[...,0]>28)|(np.hypot(L[...,1]-np.median(L[:200,:,1]),L[...,2]-np.median(L[:200,:,2]))>9)).astype(np.uint8)
   hc=((L[...,0]<92)&(np.hypot(L[...,1]-128,L[...,2]-128)<16)&(np.arange(2304)[:,None]<chin+60)&(L[...,0]<bgL-28)).astype(np.uint8)
-  hc=cv2.morphologyEx(hc,cv2.MORPH_OPEN,np.ones((15,15),np.uint8));n,l,st,_=cv2.connectedComponentsWithStats(hc);hair=(l==1+st[1:,4].argmax()).astype(np.uint8)
+  hc=cv2.morphologyEx(hc,cv2.MORPH_OPEN,np.ones((15,15),np.uint8));n,l,st,_=cv2.connectedComponentsWithStats(hc);hair=(l==1+st[1:,4].argmax()).astype(np.uint8) if n>1 and not BALD else np.zeros_like(hc)
+  
+  if STYLE=='short':hair=add_faded_sides(hair,L,sk,fg,P[G[VN.index('ears')]>.5,1].max())
   hair=cv2.morphologyEx(hair,cv2.MORPH_CLOSE,cv2.getStructuringElement(2,(101,101)));hair=cv2.dilate(hair,cv2.getStructuringElement(2,(31,31)));hair=(cv2.GaussianBlur(hair.astype(np.float32),(0,0),14)>.42).astype(np.uint8)
-  ytop=np.nonzero(hair)[0].min();top=np.zeros_like(hair);top[:ytop+5]=1
+  ytop=np.nonzero(hair if hair.any() else sk)[0].min();top=np.zeros_like(hair);top[:ytop+5]=1
   sk[(hair>0)]=0
   hide=(hair|top);hide_hair=hide.copy()
   for g in('left_eye','right_eye'):
