@@ -2,28 +2,54 @@
 
 Goal: a repeatable way to make photorealistic, controllable 3D heads in Blender from AI-generated images, on the owner's own computer. One character (`characters/example`, an invented AI-generated woman) was finished by hand-run scripts in a cloud session. This repo repackages that work for reuse.
 
+## Strategy
+
+Image and video generators make the artistic decisions: the face, skin, materials and styling. We transfer those decisions into a Blender character once. After that, camera, light, pose and expression are numbers, so stills and video are repeatable and the character doesn't drift the way she does when each shot is prompted from a generator.
+
+What follows from that:
+
+- Prefer transferring from generated images over modelling or painting by hand. GNM's parameters should cover most shape changes, so hand edits in Blender should be rare. `character.blend` is a build output: a hand edit there is lost on the next build.
+- An image mixes light, colour and material. Separate them: shadows and highlights left in a texture make relighting wrong.
+- Matching the source images is only the first check. The real test is whether she still looks right under lighting and angles the generator never showed.
+- Each part (shape, skin, eyes, hair) is exported as its own file and assembled at render time, so parts can be worked on separately once the shape they depend on is approved.
+
+- **Likeness comes first.** The owner cares most that she is recognisably the same person: eyes, nose, mouth, brows, jaw and their spacing. Be strict there. Hair and bun placement only has to be believable, so don't spend time on small errors in it.
+- Prefer fixed scripts. When a person or an LLM catches a mistake, fix the script and add a check that stops the run next time. The aim is that the owner is asked twice per character: to approve the source images, and to approve the result.
+
+Later, not started or tested: animation (idea: fit GNM to each frame of a generated performance and transfer only the motion), body (GNM has a preview body model, but no released model that fits it to photos; its face parameters differ from the head model's, so the neck join needs solving first), and clothing (not in GNM).
+
 ## State
 
 | Part | State |
 |---|---|
 | `reference/original_scripts/` | **Proven.** Exactly what made `reference/target_result.jpg`. Hard-coded `/home/claude/work/` paths and values for this one face. |
-| `pipeline/` | Copied from the originals by a text-rewriting script, then given relative paths and settings. All files parse. Only `prepare_images.py` has run. Expect some breakage. |
-| `kit.py`, `tools/setup_check.py` | New. `setup` compiled the rasteriser on Linux. The stage runner has only run its first command. |
-| `pipeline/gpu.py`, `fit_head.py`, `shape_apply.py`, `tools/eye_grid.py`, `measure.py`, `check_images.py` | New, never run. |
-| `tools/generate_images.py` | New, never run. No Gemini call has been made. |
+| `pipeline/`, `kit.py run` | **Works.** On 2026-12-27 it rebuilt the example from start to finish; the renders match `reference/target_result.jpg` to about 0.5% average brightness, using automatic values for hair thickness, bun, brow limit and nostrils. Only ever run on this one face. |
+| `tools/remote.py`, `remote_setup.sh` | Work. Picking a job back up after a lost connection is untested. Nothing stops two characters running at once, which would not fit in the server's memory. |
+| `tools/likeness.py` | New. See its first results before trusting it. |
+| `tools/eye_grid.py`, `measure.py`, `check_images.py` | Never run. |
+| `tools/generate_images.py` | Never run. No Gemini call has been made. |
 
 When a pipeline file misbehaves, diff it against its original before inventing a fix.
 
 ## Next steps
 
-1. Ask the owner for their operating system and GPU model (not known yet).
-2. `python kit.py setup`, and fix what it reports.
-3. `python kit.py run example --to shape`. Compare `out/check_2_shape.jpg` with the source images.
-4. `python kit.py run example`. Compare with `reference/target_result.jpg`. It should look about the same, not pixel-identical: the example now uses evenly spaced video frames, automatic hair thickness, brow limit, bun position and nostril positions where the original used hand-set ones.
+1. Done: development is on a Windows 11 laptop (4 cores, integrated Radeon, 7 GB RAM, little free disk). Slow stages run on a Linux server, CPU only. See "Two computers".
+2. Done on the server: `kit.py setup` passes.
+3. Done: the example's shape was approved by the owner.
+4. Done: the full run reproduces the target. Known flaws are listed below and came with the method.
 5. Test `generate` with a small count, after confirming the API details below.
 6. Make a second character. That is the real test of the automatic values.
 
-Original timings on 2 CPU cores: fitting 11 views 10+ min; finished renders with SSS 3-9 min per view. A GPU should mostly help the renders.
+Timings on the server (i7-4790K, CPU only): fit about 14 min on one core before the thread fix, shape 2.5, skin 4 with its check render, hair 2, final renders just over 2 min per view. First run also downloads 3.5 GB of models.
+
+## Two computers
+
+The laptop holds the real copy of the code, images and settings. Edit and commit there. The server is a render helper with more memory and disk; its copy of the code is overwritten on every remote command, so never edit it there.
+
+- `kit.py run NAME --remote` (also `preview`, `check`, `eyegrid`, `measure`) sends changes, runs there and fetches `out/`. Bulky `work/` files and the GNM models stay on the server; `kit.py remote fetch NAME --all` copies `work/` too.
+- The job survives a dropped connection. Give the same command again to follow it. `kit.py remote status` and `stop NAME` manage it.
+- Its address is in `.remote.json`, which is git-ignored because this repo is public. Don't write it anywhere tracked.
+- The server also runs home services, so jobs run at the lowest priority with a memory limit. Keep both.
 
 ## Pipeline
 
@@ -75,6 +101,7 @@ Key comes from `GEMINI_API_KEY` only. Never print it, write it to a file or comm
 - Too much bump or shine reads as leather. The skin glint light is linked only to the head, the window light only to the eyes.
 - Without a little ambient light (0.035) shadows are too dark. Exposure 3.0-3.5.
 - Eyes need separate layers: eyeball, cornea (IOR 1.376), wet film, tear line, lashes.
+- Don't name a pipeline file after a Blender module (`gpu`, `bmesh`, `mathutils`...): Blender's built-in wins the import.
 - `cv2.remap` has a size limit; big maps use scipy's `map_coordinates`.
 - Use low-resolution previews without SSS (`kit.py preview`) to iterate, and the full render only at the end.
 

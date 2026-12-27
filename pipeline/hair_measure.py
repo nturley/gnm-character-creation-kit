@@ -15,9 +15,17 @@ if __name__=='__main__':
       u=np.array([np.cos(np.radians(a)),-np.sin(np.radians(a))]);rr=np.arange(20,900);q=(pp+rr[:,None]*u).astype(int);ok=(q>=0).all(1)&(q[:,0]<1728)&(q[:,1]<2304);q=q[ok];rr_=rr[ok];A=rr_[m[q[:,1],q[:,0]]>0].max() if (m[q[:,1],q[:,0]]>0).any() else 0;B=rr_[fg[q[:,1],q[:,0]]>0].max();row.append((a,round((B-A)/k,1),round(A/k)))
     ROWS[v]=row;print('  angle, hair thickness mm, skull radius mm',[r for r in row if 0<=r[0]<=195])
   json.dump({'front':{int(a):float(t) for a,t,_ in ROWS['front']},'side':{int(a):float(t) for a,t,_ in ROWS['side']}},open('hair_thickness_measured.json','w'))
-  # bun: hair that stands well clear of the skull at the back of the side view
-  R,t,X,P,co=rigid('side');hs_=(hair['side']>0)&(hair['side_fg']>0);ys,xs=np.nonzero(hs_);k=D['F'][nm.index('side')][0]/X[:,2].mean()/1000;pb=P[g('skin_exterior')&~g('ears')];edge=np.array([pb[np.abs(pb[:,1]-y)<6,0].max() if (np.abs(pb[:,1]-y)<6).any() else 1e9 for y in range(2304)]);far=xs>edge[ys]+17*k
-  if far.sum()>4000:
-    bx,by=float((xs[far].min()+xs[far].max())/2),float((np.percentile(ys[far],2)+np.percentile(ys[far],98))/2);json.dump([bx,by],open('bun_px.json','w'));print('bun found at',round(bx),round(by))
-  else:print('no bun found in the side view')
+  # bun: the biggest solid lump of hair standing well clear of the skull in the side view
+  R,t,X,P,co=rigid('side');k=D['F'][nm.index('side')][0]/X[:,2].mean()/1000;ex=g('skin_exterior')&~g('ears');skull=np.zeros((2304,1728),np.uint8)
+  for q in np.round(P[T[ex[T].all(1)]]*16).astype(np.int32):cv2.fillConvexPoly(skull,q,1,8,4)
+  away=cv2.distanceTransform(1-skull,cv2.DIST_L2,5)/k   # mm to the nearest skin, in any direction
+  lump=((hair['side']>0)&(hair['side_fg']>0)&(away>19)).astype(np.uint8);lump=cv2.morphologyEx(lump,cv2.MORPH_OPEN,cv2.getStructuringElement(2,(41,41)))   # opening drops loose strands
+  n,l,st,cen=cv2.connectedComponentsWithStats(lump);i=1+st[1:,4].argmax() if n>1 else 0
+  if i and st[i,4]/k**2>150:
+    x,y,w,h=st[i,:4];bx,by=float(x+w/2),float(y+h/2);out=away[int(by),int(bx)];print('bun found at',round(bx),round(by),'size mm',round(w/k),'x',round(h/k),'centre is',round(float(out)),'mm outside the skull')
+    if not 20<out<75 or not 15<h/k<110:sys.exit('That is not a believable bun. Set hair.bun_px in character.json to its centre in fr/side.png.')
+    json.dump([bx,by],open('bun_px.json','w'))
+  else:
+    print('no bun found in the side view')
+    if not CFG.get('hair',{}).get('bun_px'):sys.exit('This pipeline needs a bun. Set hair.bun_px in character.json to its centre in fr/side.png.')
   np.savez_compressed('hairmask.npz',**hair);np.save('hc.npy',c0)

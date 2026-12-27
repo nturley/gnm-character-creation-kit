@@ -1,5 +1,5 @@
 import bpy,numpy as np,sys,os
-from gpu import use_gpu
+from render_device import use_gpu
 s,which,views,tag=sys.argv[1],sys.argv[2],sys.argv[3].split(','),sys.argv[4]
 D=np.load(f'{s}.npz');nm=list(D['names']);G=D['vg'];G=G if G.shape[0]==len(D['vgn']) else G.T
 skin=G[list(D['vgn']).index('skin')]>.5

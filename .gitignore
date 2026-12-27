@@ -6,3 +6,6 @@ _native/
 .env*
 .venv/
 .claude/settings.local.json
+.remote.json
+.remote-env/
+characters/*/remote.*

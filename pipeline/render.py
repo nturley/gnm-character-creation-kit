@@ -3,7 +3,7 @@ import bpy,numpy as np,sys,cv2,os,json
 HERE=os.path.dirname(os.path.abspath(__file__));SKIN=os.environ.get('KIT_SKIN','skin_color.png')
 PRE=__import__('os').environ.get('SC','.75');tag,views,spp=sys.argv[1],sys.argv[2].split(','),int(sys.argv[3])
 from geometry import *
-from gpu import use_gpu
+from render_device import use_gpu
 L=np.load('light.npz');Wd=np.load('transfer.npz')['W'];flip=np.diag([1,-1,-1.])
 bpy.ops.wm.read_factory_settings(use_empty=True);sc=bpy.context.scene;sc.render.engine='CYCLES';sc.cycles.samples=spp;use_gpu(sc);sc.cycles.use_denoising=True;sc.render.film_transparent=True;sc.render.resolution_x,sc.render.resolution_y=int(1728*float(PRE)),int(2304*float(PRE));sc.view_settings.view_transform='Standard';sc.cycles.max_bounces=8;sc.cycles.transparent_max_bounces=16;sc.cycles.caustics_reflective=False
 cd=bpy.data.cameras.new('c');co=bpy.data.objects.new('c',cd);sc.collection.objects.link(co);sc.camera=co;cd.sensor_fit='HORIZONTAL';cd.sensor_width=36
@@ -25,7 +25,7 @@ def skinmat(mode):
       if isinstance(v_,(int,float)):n_.inputs[k].default_value=v_
       else:lk(v_,n_.inputs[k])
     return n_.outputs[0]
-  rg=N_.new('ShaderNodeSeparateColor');lk(im('region.png').outputs[0],rg.inputs[0]);mi=N_.new('ShaderNodeSeparateColor');lk(im('micro.png',8).outputs[0],mi.inputs[0]);me_=im('meso.png').outputs[0]
+  rg=N_.new('ShaderNodeSeparateColor');lk(im('region.png').outputs[0],rg.inputs[0]);mi=N_.new('ShaderNodeSeparateColor');lk(im('micro.png',8).outputs[0],mi.inputs[0]);me_=im(os.environ.get('KIT_MESO','meso.png')).outputs[0]
   # height in millimetres
   h=mth('MULTIPLY',mi.outputs[0],PAR['fur']);h=mth('MULTIPLY_ADD',mth('MULTIPLY',mi.outputs[1],rg.outputs[2]),PAR['pore'],h);h=mth('MULTIPLY_ADD',me_,PAR['meso'],h)
   bp=N_.new('ShaderNodeBump');bp.label='Pore depth';bp.inputs['Distance'].default_value=.001;bp.inputs['Strength'].default_value=1;lk(h,bp.inputs['Height']);lk(bp.outputs[0],b.inputs['Normal'])

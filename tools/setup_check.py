@@ -22,7 +22,7 @@ if not built:
     except ImportError: pass
 say(built and os.path.exists(so), "native rasteriser" + ("" if built else ": no C compiler found - pip install ziglang, then run setup again"))
 try:
-    import bpy; sys.path.insert(0, PIPE); from gpu import use_gpu
+    import bpy; sys.path.insert(0, PIPE); from render_device import use_gpu
     kind = use_gpu(bpy.context.scene, quiet=True); print("note  Blender", bpy.app.version_string, "will render on", kind, "" if kind != "CPU" else "(slow: about 4-5 minutes per finished view on two cores)")
 except Exception as e: say(False, f"Blender device check: {e}")
 print("note  GEMINI_API_KEY is", "set" if os.environ.get("GEMINI_API_KEY") else "not set (only needed for: kit.py generate)")
